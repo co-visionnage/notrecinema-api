@@ -19,6 +19,7 @@ import (
 // конструктора (в тестах, например). Сквозные метрики, которые пишутся из
 // многих пакетов, живут отдельно -- см. global.go.
 type Metrics struct {
+	PosterImageLoads    *prometheus.CounterVec
 	HTTPRequestsTotal   *prometheus.CounterVec
 	HTTPRequestDuration *prometheus.HistogramVec
 	HTTPInFlight        prometheus.Gauge
@@ -39,6 +40,7 @@ func NewMetrics(registry prometheus.Registerer) *Metrics {
 	factory := promauto.With(registry)
 
 	return &Metrics{
+		PosterImageLoads: factory.NewCounterVec(prometheus.CounterOpts{Name: "poster_image_loads_total", Help: "Poster image load outcomes reported by the browser."}, []string{"provider", "result"}),
 		HTTPRequestsTotal: factory.NewCounterVec(prometheus.CounterOpts{
 			Name: "http_requests_total",
 			Help: "Количество HTTP-запросов по методу, маршруту и статусу.",

@@ -38,6 +38,7 @@ import (
 	"notrecinema/api/internal/oauth"
 	"notrecinema/api/internal/outbox"
 	"notrecinema/api/internal/polls"
+	"notrecinema/api/internal/postertelemetry"
 	"notrecinema/api/internal/postgres"
 	"notrecinema/api/internal/seasons"
 	"notrecinema/api/internal/series"
@@ -208,6 +209,7 @@ func run(logger *slog.Logger) error {
 	calendar.RegisterRoutes(protectedMux, calendarService)
 	seasons.RegisterRoutes(protectedMux, seasonsService)
 	upload.RegisterRoutes(protectedMux, uploadService, db)
+	postertelemetry.RegisterRoutes(protectedMux, db, metrics.PosterImageLoads)
 	imports.RegisterRoutes(protectedMux, importsService)
 
 	// Шаблон маршрута для метрик берётся из r.Pattern, который ServeMux
