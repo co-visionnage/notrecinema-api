@@ -8,6 +8,10 @@ on:
 # Сами проверки и сборка образа общие для Go-сервисов и живут в
 # co-visionnage/.github (.github/workflows/go-ci.yml и docker-publish.yml).
 # Здесь остаётся только то, что относится к этому сервису: деплой.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   ci:
     uses: co-visionnage/.github/.github/workflows/go-ci.yml@main
@@ -22,6 +26,9 @@ jobs:
     uses: co-visionnage/.github/.github/workflows/docker-publish.yml@main
 
   deploy-production:
+    concurrency:
+      group: production-notrecinema-api
+      cancel-in-progress: false
     needs: publish
     runs-on: ubuntu-latest
     environment: production
@@ -38,13 +45,28 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
           echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
-          ssh "$SSH_USER@$SSH_HOST" \
-            "cd $DEPLOY_PATH && \
-             git fetch origin && \
-             git checkout $GITHUB_SHA && \
-             git -C ../notrecinema-schema pull --ff-only && \
-             export API_IMAGE_TAG=$IMAGE_TAG && \
-             docker compose -f docker-compose.prod.yml build migrate && \
-             docker compose -f docker-compose.prod.yml pull api && \
-             docker compose -f docker-compose.prod.yml up -d --remove-orphans api && \
-             docker image prune -f"
+          printf -v deploy_command 'bash -s -- %q %q %q' "$DEPLOY_PATH" "$GITHUB_SHA" "$IMAGE_TAG"
+          ssh "$SSH_USER@$SSH_HOST" "$deploy_command" <<'DEPLOY'
+          set -eu
+          cd "$1"
+          expected_sha=$2
+          image_tag=$3
+          exec 9>"$HOME/.notrecinema-deploy.lock"
+          flock -w 300 9
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$expected_sha" ]; then
+            printf '%s\n' 'Skipped stale deployment'
+            exit 0
+          fi
+          git checkout "$expected_sha"
+          git -C ../notrecinema-schema pull --ff-only
+          export API_IMAGE_TAG=$image_tag
+          docker compose -f docker-compose.prod.yml build migrate
+          docker compose -f docker-compose.prod.yml pull api
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$expected_sha" ]; then
+            printf '%s\n' 'Skipped deployment superseded during image download'
+            exit 0
+          fi
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans api
+          DEPLOY
