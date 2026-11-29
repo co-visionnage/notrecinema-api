@@ -17,6 +17,7 @@ jobs:
     uses: co-visionnage/.github/.github/workflows/go-ci.yml@main
     with:
       block-on-vulnerabilities: true
+      golangci-lint-version: v2.15.0
     secrets: inherit
 
   publish:
