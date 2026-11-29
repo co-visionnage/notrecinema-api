@@ -72,8 +72,8 @@ func (s *Service) SetStatus(ctx context.Context, userID, seriesID string, in Set
 			VALUES ($1, $2, $3, $4, $5, `+watchedAtOnInsert+`)
 			ON CONFLICT (series_id, user_id) DO UPDATE SET
 				status = EXCLUDED.status,
-				rating = EXCLUDED.rating,
-				comment = EXCLUDED.comment,
+				rating = COALESCE(EXCLUDED.rating, family_series_status.rating),
+				comment = COALESCE(EXCLUDED.comment, family_series_status.comment),
 				watched_at = `+watchedAtExpr+`
 			RETURNING series_id, user_id, status, rating, comment, watched_at
 		`, seriesID, userID, in.Status, in.Rating, in.Comment)
