@@ -1,16 +1,8 @@
-// Package stats реализует аналитику поверх просмотров семьи: статистика,
-// достижения, итоги года, рекомендации. Все четыре -- прямой перенос
-// SQL-логики из notrecinema-app
-// (src/shared/api/postgres/queries.ts: getFamilyStats,
-// getFamilyAchievements, getYearWrapped, getRecommendations), только
-// сами запросы и их результат -- перепроверять формулы заново смысла нет,
-// они уже отработаны в проде.
 package stats
 
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -155,23 +147,6 @@ func RegisterRoutes(mux *http.ServeMux, svc *Service) {
 	mux.HandleFunc("GET /api/v1/families/{familyId}/achievements", func(w http.ResponseWriter, r *http.Request) {
 		user := auth.UserFromContext(r.Context())
 		result, err := svc.GetFamilyAchievements(r.Context(), user.ID, r.PathValue("familyId"))
-		if err != nil {
-			response.Error(w, err)
-			return
-		}
-		response.JSON(w, http.StatusOK, result)
-	})
-
-	mux.HandleFunc("GET /api/v1/families/{familyId}/wrapped", func(w http.ResponseWriter, r *http.Request) {
-		user := auth.UserFromContext(r.Context())
-
-		year, err := strconv.Atoi(r.URL.Query().Get("year"))
-		if err != nil {
-			response.Error(w, apperror.Invalid("year query parameter is required and must be a number"))
-			return
-		}
-
-		result, err := svc.GetYearWrapped(r.Context(), user.ID, r.PathValue("familyId"), year)
 		if err != nil {
 			response.Error(w, err)
 			return

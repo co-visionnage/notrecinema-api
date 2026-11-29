@@ -156,7 +156,7 @@ func run(logger *slog.Logger) error {
 		logger.Warn("upload: STORAGE_* переменные не заданы, загрузка изображений отключена")
 	}
 
-	importsService := imports.NewService(db, cfg.KinopoiskAPIKey, cfg.OMDBAPIKey, cfg.TraktClientID)
+	importsService := imports.NewService(db, cfg.KinopoiskAPIKey, cfg.OMDBAPIKey)
 
 	// Источник без ключа просто не появляется в карте -- запрос к нему
 	// вернёт понятный 404 вместо падения с ошибкой авторизации у внешнего
@@ -192,7 +192,6 @@ func run(logger *slog.Logger) error {
 	families.RegisterRoutes(protectedMux, familiesService)
 	families.RegisterInvitationRoutes(protectedMux, publicMux, familiesService)
 	series.RegisterRoutes(protectedMux, seriesService)
-	series.RegisterBulkRoutes(protectedMux, seriesService)
 	series.RegisterStatusRoutes(protectedMux, seriesService)
 	series.RegisterProgressRoutes(protectedMux, seriesService)
 	series.RegisterCommentRoutes(protectedMux, seriesService)

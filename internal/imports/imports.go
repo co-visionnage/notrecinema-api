@@ -2,7 +2,6 @@ package imports
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
@@ -24,16 +23,14 @@ type Service struct {
 	httpClient      *http.Client
 	kinopoiskAPIKey string
 	omdbAPIKey      string
-	traktClientID   string
 }
 
-func NewService(db *postgres.Pool, kinopoiskAPIKey, omdbAPIKey, traktClientID string) *Service {
+func NewService(db *postgres.Pool, kinopoiskAPIKey, omdbAPIKey string) *Service {
 	return &Service{
 		db:              db,
 		httpClient:      telemetry.InstrumentedClient(),
 		kinopoiskAPIKey: kinopoiskAPIKey,
 		omdbAPIKey:      omdbAPIKey,
-		traktClientID:   traktClientID,
 	}
 }
 
@@ -74,14 +71,6 @@ func clientIP(r *http.Request) string {
 	return "unknown"
 }
 
-// RegisterRoutes монтирует GET /api/v1/import/search, GET
-// /api/v1/import/trakt и POST /api/v1/import/csv -- все три смонтированы
-// на protectedMux (требуют сессию), в отличие от оригинала в
-// notrecinema-app, где эти роуты вообще не проверяли авторизацию (сам
-// импорт ничего не пишет в БД, только возвращает список кандидатов,
-// поэтому в монолите авторизация не требовалась) -- здесь проверка есть
-// просто потому, что все остальные роуты API уже её требуют, а не потому
-// что кандидаты сами по себе секретны.
 func RegisterRoutes(mux *http.ServeMux, svc *Service) {
 	mux.HandleFunc("GET /api/v1/import/search", func(w http.ResponseWriter, r *http.Request) {
 		allowed, err := svc.checkRateLimit(r.Context(), "import:ip:"+clientIP(r))
@@ -112,44 +101,4 @@ func RegisterRoutes(mux *http.ServeMux, svc *Service) {
 		response.JSON(w, http.StatusOK, map[string]any{"results": results})
 	})
 
-	mux.HandleFunc("GET /api/v1/import/trakt", func(w http.ResponseWriter, r *http.Request) {
-		allowed, err := svc.checkRateLimit(r.Context(), "import:ip:"+clientIP(r))
-		if err != nil {
-			response.Error(w, apperror.Internal("failed to check rate limit", err))
-			return
-		}
-		if !allowed {
-			response.Error(w, apperror.RateLimited("слишком много запросов на импорт. Попробуйте позже"))
-			return
-		}
-
-		username := strings.TrimSpace(r.URL.Query().Get("username"))
-		if username == "" {
-			response.Error(w, apperror.Invalid("username is required"))
-			return
-		}
-		if svc.traktClientID == "" {
-			response.JSON(w, http.StatusNotImplemented, map[string]string{"error": "импорт из Trakt не настроен: нет TRAKT_CLIENT_ID"})
-			return
-		}
-
-		results, err := svc.importTraktWatchlist(r.Context(), username)
-		if err != nil {
-			response.Error(w, apperror.Internal("failed to import trakt watchlist", err))
-			return
-		}
-		response.JSON(w, http.StatusOK, map[string]any{"results": results})
-	})
-
-	mux.HandleFunc("POST /api/v1/import/csv", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			CSV string `json:"csv"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			response.Error(w, apperror.Invalid("invalid request body"))
-			return
-		}
-		results := ParseIMDbWatchlistCSV(req.CSV)
-		response.JSON(w, http.StatusOK, map[string]any{"results": results})
-	})
 }

@@ -178,40 +178,6 @@ func TestFamilyAchievementsUnlocksFirstWatch(t *testing.T) {
 	}
 }
 
-func TestYearWrappedFiltersToRequestedYear(t *testing.T) {
-	db := connectOrSkip(t)
-	ctx := context.Background()
-
-	owner := createTestUser(t, ctx, db)
-	familyID := createTestFamily(t, ctx, db, owner)
-
-	createWatchedSeries(t, ctx, db, owner, familyID, "Old Show", "comedy", 5,
-		time.Date(2024, time.March, 1, 0, 0, 0, 0, time.UTC))
-	createWatchedSeries(t, ctx, db, owner, familyID, "New Show", "drama", 3,
-		time.Date(2026, time.June, 1, 0, 0, 0, 0, time.UTC))
-
-	svc := stats.NewService(db)
-
-	wrapped2026, err := svc.GetYearWrapped(ctx, owner, familyID, 2026)
-	if err != nil {
-		t.Fatalf("GetYearWrapped(2026) error: %v", err)
-	}
-	if wrapped2026.TotalWatchedCount != 1 {
-		t.Errorf("2026: TotalWatchedCount = %d, want 1 (только New Show)", wrapped2026.TotalWatchedCount)
-	}
-	if wrapped2026.TopRatedTitle == nil || *wrapped2026.TopRatedTitle != "New Show" {
-		t.Errorf("2026: TopRatedTitle = %v, want New Show", wrapped2026.TopRatedTitle)
-	}
-
-	wrapped2024, err := svc.GetYearWrapped(ctx, owner, familyID, 2024)
-	if err != nil {
-		t.Fatalf("GetYearWrapped(2024) error: %v", err)
-	}
-	if wrapped2024.TotalWatchedCount != 1 {
-		t.Errorf("2024: TotalWatchedCount = %d, want 1 (только Old Show)", wrapped2024.TotalWatchedCount)
-	}
-}
-
 func TestRecommendationsExcludeWatchedAndRankByFavouriteGenre(t *testing.T) {
 	db := connectOrSkip(t)
 	ctx := context.Background()

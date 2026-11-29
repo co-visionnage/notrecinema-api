@@ -91,10 +91,6 @@ type Config struct {
 	GitHubClientID     string `env:"GITHUB_CLIENT_ID"`
 	GitHubClientSecret string `env:"GITHUB_CLIENT_SECRET"`
 
-	// Kinopoisk/OMDB уже опциональны выше; TraktClientID -- ещё один источник
-	// импорта, той же опциональной формы.
-	TraktClientID string `env:"TRAKT_CLIENT_ID"`
-
 	// Object storage (S3-совместимое, включая MinIO) для загрузки постера
 	// сериала -- опционально, как и остальные внешние интеграции.
 	StorageEndpoint  string `env:"STORAGE_ENDPOINT"`
