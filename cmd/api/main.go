@@ -17,14 +17,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
-	"notrecinema/api/internal/activitylog"
 	"notrecinema/api/internal/auth"
 	"notrecinema/api/internal/calendar"
 	"notrecinema/api/internal/config"
 	"notrecinema/api/internal/digest"
 	"notrecinema/api/internal/eventbus"
-	"notrecinema/api/internal/eventreminders"
-	"notrecinema/api/internal/events"
 	"notrecinema/api/internal/export"
 	"notrecinema/api/internal/families"
 	"notrecinema/api/internal/history"
@@ -37,7 +34,6 @@ import (
 	"notrecinema/api/internal/nudges"
 	"notrecinema/api/internal/oauth"
 	"notrecinema/api/internal/outbox"
-	"notrecinema/api/internal/polls"
 	"notrecinema/api/internal/postertelemetry"
 	"notrecinema/api/internal/postgres"
 	"notrecinema/api/internal/seasons"
@@ -110,9 +106,6 @@ func run(logger *slog.Logger) error {
 	usersService := users.NewService(db)
 	familiesService := families.NewService(db)
 	seriesService := series.NewService(db)
-	pollsService := polls.NewService(db)
-	eventsService := events.NewService(db)
-	activityService := activitylog.NewService(db)
 	notificationsService := notifications.NewService(db).WithUnsubscribeSecret(cfg.UnsubscribeSecret)
 	statsService := stats.NewService(db)
 	historyService := history.NewService(db)
@@ -139,10 +132,6 @@ func run(logger *slog.Logger) error {
 			return err
 		}
 		go digest.NewRunner(db, logger, cfg.DigestCheckInterval, digestWeekday, cfg.DigestHourUTC).Run(ctx)
-	}
-
-	if cfg.EventRemindersEnabled {
-		go eventreminders.NewRunner(db, logger, cfg.EventReminderInterval, cfg.EventReminderLead).Run(ctx)
 	}
 
 	uploadService := upload.NewService(upload.Config{
@@ -194,12 +183,6 @@ func run(logger *slog.Logger) error {
 	families.RegisterInvitationRoutes(protectedMux, publicMux, familiesService)
 	series.RegisterRoutes(protectedMux, seriesService)
 	series.RegisterStatusRoutes(protectedMux, seriesService)
-	series.RegisterProgressRoutes(protectedMux, seriesService)
-	series.RegisterCommentRoutes(protectedMux, seriesService)
-	series.RegisterReactionRoutes(protectedMux, seriesService)
-	polls.RegisterRoutes(protectedMux, pollsService)
-	events.RegisterRoutes(protectedMux, eventsService)
-	activitylog.RegisterRoutes(protectedMux, activityService)
 	movies.RegisterRoutes(protectedMux, db, movieProviders)
 	notifications.RegisterRoutes(protectedMux, notificationsService)
 	notifications.RegisterPreferenceRoutes(protectedMux, publicMux, notificationsService)

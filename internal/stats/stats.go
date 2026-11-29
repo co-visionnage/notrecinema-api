@@ -47,9 +47,8 @@ func (s *Service) GetFamilyStats(ctx context.Context, userID, familyID string) (
 			SELECT
 				COALESCE(SUM(COALESCE(series.total_episodes, 1) * COALESCE(series.episode_runtime_minutes, 45)) / 60.0, 0),
 				COUNT(*)
-			FROM public.family_series_status status
-			JOIN public.family_series series ON series.id = status.series_id
-			WHERE series.family_id = $1 AND status.status = 'watched'
+			FROM public.family_series series
+			WHERE series.family_id = $1 AND series.watch_status = 'watched'
 		`, familyID).Scan(&totalHours, &totalSeries); err != nil {
 			return err
 		}
@@ -60,11 +59,10 @@ func (s *Service) GetFamilyStats(ctx context.Context, userID, familyID string) (
 		// хронологический порядок -- так же, как .toReversed() в TS-версии.
 		rows, err := tx.Query(ctx, `
 			SELECT
-				TO_CHAR(COALESCE(status.watched_at, status.updated_at), 'YYYY-MM') AS month,
+				TO_CHAR(COALESCE(series.family_watched_at, series.created_at), 'YYYY-MM') AS month,
 				SUM(COALESCE(series.total_episodes, 1) * COALESCE(series.episode_runtime_minutes, 45)) / 60.0 AS hours
-			FROM public.family_series_status status
-			JOIN public.family_series series ON series.id = status.series_id
-			WHERE series.family_id = $1 AND status.status = 'watched'
+			FROM public.family_series series
+			WHERE series.family_id = $1 AND series.watch_status = 'watched'
 			GROUP BY month
 			ORDER BY month DESC
 			LIMIT 6
@@ -94,9 +92,8 @@ func (s *Service) GetFamilyStats(ctx context.Context, userID, familyID string) (
 		genreRows, err := tx.Query(ctx, `
 			SELECT genre, COUNT(*)
 			FROM public.family_series series
-			JOIN public.family_series_status status ON status.series_id = series.id
 			CROSS JOIN LATERAL UNNEST(series.genres) AS genre
-			WHERE series.family_id = $1 AND status.status = 'watched'
+			WHERE series.family_id = $1 AND series.watch_status = 'watched'
 			GROUP BY genre
 			ORDER BY COUNT(*) DESC
 			LIMIT 5

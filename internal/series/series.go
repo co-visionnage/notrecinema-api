@@ -23,6 +23,13 @@ import (
 	"notrecinema/api/internal/postgres"
 )
 
+type Review struct {
+	UserID     string  `json:"userId"`
+	AuthorName string  `json:"authorName"`
+	Rating     *int    `json:"rating,omitempty"`
+	Comment    *string `json:"comment,omitempty"`
+}
+
 type Series struct {
 	ID                    string   `json:"id"`
 	FamilyID              string   `json:"familyId"`
@@ -43,12 +50,11 @@ type Series struct {
 	NextEpisodeLabel   *string   `json:"nextEpisodeLabel,omitempty"`
 	CreatedAt          time.Time `json:"createdAt"`
 
-	// Статус просмотра вызывающего пользователя (у каждого участника свой).
-	// Без записи в family_series_status сериал считается "to-watch".
 	Status    string     `json:"status"`
 	Rating    *int       `json:"rating,omitempty"`
 	Comment   *string    `json:"comment,omitempty"`
 	WatchedAt *time.Time `json:"watchedAt,omitempty"`
+	Reviews   []Review   `json:"reviews"`
 }
 
 type Service struct {
@@ -66,7 +72,12 @@ const seriesSelect = `
 	s.total_seasons, s.total_episodes, s.episode_runtime_minutes,
 	s.media_type, s.trailer_url, s.external_source, s.external_id,
 	to_char(s.next_episode_air_date, 'YYYY-MM-DD'), s.next_episode_label, s.created_at,
-	COALESCE(st.status, 'to-watch'), st.rating, st.comment, st.watched_at
+	s.watch_status, st.rating, st.comment, s.family_watched_at,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('userId', review.user_id, 'authorName', COALESCE(NULLIF(p.display_name, ''), 'Участник семьи'), 'rating', review.rating, 'comment', review.comment) ORDER BY review.created_at, review.user_id)
+    FROM public.family_series_status review
+    JOIN public.profiles p ON p.id = review.user_id
+    JOIN public.family_members member ON member.user_id = review.user_id AND member.family_id = s.family_id
+    WHERE review.series_id = s.id AND (NULLIF(TRIM(review.comment), '') IS NOT NULL OR review.rating IS NOT NULL)), '[]'::jsonb)
 	FROM public.family_series s
 	LEFT JOIN public.family_series_status st ON st.series_id = s.id AND st.user_id = $1`
 
@@ -80,7 +91,7 @@ func scanSeries(row pgx.Row) (Series, error) {
 		&s.TotalSeasons, &s.TotalEpisodes, &s.EpisodeRuntimeMinutes,
 		&s.MediaType, &s.TrailerURL, &s.ExternalSource, &s.ExternalID,
 		&s.NextEpisodeAirDate, &s.NextEpisodeLabel, &s.CreatedAt,
-		&s.Status, &s.Rating, &s.Comment, &s.WatchedAt)
+		&s.Status, &s.Rating, &s.Comment, &s.WatchedAt, &s.Reviews)
 	return s, err
 }
 
@@ -156,6 +167,9 @@ func (s *Service) Create(ctx context.Context, userID, familyID string, in Create
 		}
 
 		if status == "watched" {
+			if _, err := tx.Exec(ctx, `UPDATE public.family_series SET watch_status = 'watched', family_watched_at = NOW() WHERE id = $1`, newID); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO public.family_series_status (series_id, user_id, status, rating, comment, watched_at)
 				VALUES ($1, $2, 'watched', $3, $4, NOW())`, newID, userID, in.Rating, in.Comment); err != nil {

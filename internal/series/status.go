@@ -46,6 +46,12 @@ func (s *Service) SetStatus(ctx context.Context, userID, seriesID string, in Set
 
 	var result Status
 	err := s.db.WithUserContext(ctx, userID, func(ctx context.Context, tx pgx.Tx) error {
+		var updatedID string
+		if err := tx.QueryRow(ctx, `UPDATE public.family_series
+      SET watch_status = $2, family_watched_at = CASE WHEN $2::text = 'watched' THEN COALESCE(family_watched_at, NOW()) ELSE NULL END
+      WHERE id = $1 RETURNING id`, seriesID, in.Status).Scan(&updatedID); err != nil {
+			return err
+		}
 		// in.Status уже провалидирован выше (watched/to-watch), поэтому
 		// решение "ставить NOW() в watched_at или нет" принимается здесь, в
 		// Go, а не через SQL-сравнение параметра со строковым литералом --
@@ -97,7 +103,7 @@ func (s *Service) SetStatus(ctx context.Context, userID, seriesID string, in Set
 		return nil
 	})
 	if err != nil {
-		if postgres.IsForeignKeyViolation(err) {
+		if postgres.IsForeignKeyViolation(err) || errors.Is(err, pgx.ErrNoRows) {
 			return Status{}, apperror.NotFound("series not found")
 		}
 		return Status{}, apperror.Internal("failed to set status", err)
@@ -109,9 +115,10 @@ func (s *Service) GetStatus(ctx context.Context, userID, seriesID string) (Statu
 	var result Status
 	err := s.db.WithUserContext(ctx, userID, func(ctx context.Context, tx pgx.Tx) error {
 		row := tx.QueryRow(ctx, `
-			SELECT series_id, user_id, status, rating, comment, watched_at
-			FROM public.family_series_status
-			WHERE series_id = $1 AND user_id = $2
+			SELECT s.id, $2::uuid, s.watch_status, st.rating, st.comment, s.family_watched_at
+      FROM public.family_series s
+      LEFT JOIN public.family_series_status st ON st.series_id = s.id AND st.user_id = $2
+      WHERE s.id = $1
 		`, seriesID, userID)
 		return row.Scan(&result.SeriesID, &result.UserID, &result.Status, &result.Rating, &result.Comment, &result.WatchedAt)
 	})

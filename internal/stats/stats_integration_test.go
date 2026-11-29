@@ -87,10 +87,10 @@ func createWatchedSeries(t *testing.T, ctx context.Context, db *postgres.Pool, o
 	var seriesID string
 	err := db.WithUserContext(ctx, ownerID, func(ctx context.Context, tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO public.family_series (family_id, title, genres, created_by, total_episodes, episode_runtime_minutes)
-			VALUES ($1, $2, $3, $4, 10, 60)
+			INSERT INTO public.family_series (family_id, title, genres, created_by, total_episodes, episode_runtime_minutes, watch_status, family_watched_at)
+			VALUES ($1, $2, $3, $4, 10, 60, 'watched', $5)
 			RETURNING id
-		`, familyID, title, []string{genre}, ownerID).Scan(&seriesID); err != nil {
+		`, familyID, title, []string{genre}, ownerID, watchedAt).Scan(&seriesID); err != nil {
 			return err
 		}
 

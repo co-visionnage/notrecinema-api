@@ -278,7 +278,7 @@ func TestSeriesExtendedFieldsAndPerUserStatus(t *testing.T) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListForFamily(other) = %v, %v", list, err)
 	}
-	if list[0].Status != "to-watch" || list[0].Rating != nil {
+	if list[0].Status != "watched" || list[0].Rating != nil {
 		t.Errorf("other member sees the creator's status: %+v", list[0])
 	}
 
@@ -287,7 +287,7 @@ func TestSeriesExtendedFieldsAndPerUserStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update() error: %v", err)
 	}
-	if updated.Rating == nil || *updated.Rating != 2 || updated.Status != "to-watch" {
+	if updated.Rating == nil || *updated.Rating != 2 || updated.Status != "watched" {
 		t.Errorf("update by other = %+v", updated)
 	}
 	again, err := svc.Get(ctx, owner, created.ID)
@@ -342,5 +342,44 @@ func TestCommentAuthorSpoilerAndProgressLists(t *testing.T) {
 	byFamily, err := svc.ListFamilyProgress(ctx, owner, familyID)
 	if err != nil || len(byFamily) != 2 {
 		t.Errorf("ListFamilyProgress() = %+v, %v", byFamily, err)
+	}
+}
+
+func TestFamilySharesStatusAndPreservesIndividualReviews(t *testing.T) {
+	db := connectOrSkip(t)
+	ctx := context.Background()
+	owner := createTestUser(t, ctx, db)
+	member := createTestUser(t, ctx, db)
+	stranger := createTestUser(t, ctx, db)
+	family := createTestFamily(t, ctx, db, owner)
+	addFamilyMember(t, ctx, db, family, member)
+	svc := series.NewService(db)
+	item, err := svc.Create(ctx, owner, family, series.CreateInput{Title: "Shared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetStatus(ctx, owner, item.ID, series.SetStatusInput{Status: "watched", Rating: intPtr(5), Comment: strPtr("Owner review")}); err != nil {
+		t.Fatal(err)
+	}
+	other, err := svc.Get(ctx, member, item.ID)
+	if err != nil || other.Status != "watched" || len(other.Reviews) != 1 || other.Reviews[0].Comment == nil || *other.Reviews[0].Comment != "Owner review" || other.Reviews[0].AuthorName == "" || other.Rating != nil {
+		t.Fatalf("shared status/reviews: %+v, %v", other, err)
+	}
+	if _, err := svc.SetStatus(ctx, stranger, item.ID, series.SetStatusInput{Status: "to-watch"}); err == nil {
+		t.Fatal("stranger changed family status")
+	}
+	if _, err := svc.Update(ctx, member, item.ID, series.UpdateInput{Rating: intPtr(3), Comment: strPtr("Member review")}); err != nil {
+		t.Fatal(err)
+	}
+	own, err := svc.Get(ctx, owner, item.ID)
+	if err != nil || len(own.Reviews) != 2 || own.Rating == nil || *own.Rating != 5 {
+		t.Fatalf("independent reviews: %+v, %v", own, err)
+	}
+	if _, err := svc.SetStatus(ctx, member, item.ID, series.SetStatusInput{Status: "to-watch"}); err != nil {
+		t.Fatal(err)
+	}
+	own, err = svc.Get(ctx, owner, item.ID)
+	if err != nil || own.Status != "to-watch" {
+		t.Fatalf("return to shared plans: %+v, %v", own, err)
 	}
 }
