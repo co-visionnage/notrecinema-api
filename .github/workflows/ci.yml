@@ -15,6 +15,8 @@ concurrency:
 jobs:
   ci:
     uses: co-visionnage/.github/.github/workflows/go-ci.yml@main
+    with:
+      block-on-vulnerabilities: true
     secrets: inherit
 
   publish:
